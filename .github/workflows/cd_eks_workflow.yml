@@ -8,12 +8,18 @@ on:
       replicas:
         description: "Number of pods"
         default: "2"
+  workflow_run:                            # (a) start after CI
+    workflows: ["Frontend CI workflow"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   deploy:
+    # (b) only if I clicked Run, or CI succeeded
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Get Helm charts
@@ -41,8 +47,9 @@ jobs:
       - name: Deploy with Helm
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          TAG: ${{ inputs.image_tag }}
-          REPLICAS: ${{ inputs.replicas }}
+          # (c) my typed tag, or else CI's run number
+          TAG: ${{ inputs.image_tag || github.event.workflow_run.run_number }}
+          REPLICAS: ${{ inputs.replicas || '2' }}
         run: |
           helm upgrade --install ${{ vars.HELM_RELEASE_NAME }} \
             ./App/helm-charts/${{ vars.HELM_CHART_NAME }} \
